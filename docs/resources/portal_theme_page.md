@@ -32,7 +32,7 @@ resource "ferriskey_portal_theme_page" "login" {
 
 ### Required
 
-- `page_type` (String) Page to manage: one of `login`, `register`, `totp`, `forgot_password`, `reset_password`, `magic_link_verify`, `magic_link_request`, `verify_email`, `email_verified`, `totp_setup`, `device_verify`, `device_verified`, `consent`. Changing this forces a new resource.
+- `page_type` (String) Page to manage: one of `login`, `register`, `totp`, `forgot_password`, `reset_password`, `magic_link_verify`, `magic_link_request`, `verify_email`, `email_verified`, `totp_setup`, `device_verify`, `device_verified`, `consent`, `account_chooser`. Changing this forces a new resource.
 - `realm` (String) Name of the realm the theme belongs to. Changing this forces a new resource.
 - `theme_id` (String) UUID of the `ferriskey_portal_theme` owning the page. Changing this forces a new resource.
 - `tree` (String) Component tree of the page as a JSON string, typically built with `jsonencode`.

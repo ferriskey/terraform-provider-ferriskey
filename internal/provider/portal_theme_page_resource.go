@@ -27,7 +27,7 @@ var (
 var portalPageTypes = []string{
 	"login", "register", "totp", "forgot_password", "reset_password", "magic_link_verify",
 	"magic_link_request", "verify_email", "email_verified", "totp_setup", "device_verify",
-	"device_verified", "consent",
+	"device_verified", "consent", "account_chooser",
 }
 
 func NewPortalThemePageResource() resource.Resource {

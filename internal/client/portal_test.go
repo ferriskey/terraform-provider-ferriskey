@@ -148,3 +148,24 @@ func TestPortalActiveThemeID(t *testing.T) {
 		t.Fatalf("%q %v", id, err)
 	}
 }
+
+func TestPortalThemeTokens(t *testing.T) {
+	ctx := context.Background()
+	c, got, done := portalServer(t, 200, `{"data":{"id":"t1","name":"Default","layout_id":null,"config":{"colors":{"links":"#111"}},"pages":{}}}`)
+	defer done()
+
+	theme, err := c.PutPortalThemeTokens(ctx, "r", json.RawMessage(`{"colors":{"links":"#111"}}`))
+	if err != nil || theme.ID != "t1" || string(theme.Config) != `{"colors":{"links":"#111"}}` {
+		t.Fatalf("put: %+v %v", theme, err)
+	}
+	portalExpect(t, got, "PUT", "/realms/r/portal/theme", `{"config":{"colors":{"links":"#111"}}}`)
+
+	c, got, done = portalServer(t, 200, `{"data":{"colors":{"links":"#111"}}}`)
+	defer done()
+
+	cfg, err := c.GetPortalThemeTokens(ctx, "r")
+	if err != nil || string(cfg) != `{"colors":{"links":"#111"}}` {
+		t.Fatalf("get: %s %v", cfg, err)
+	}
+	portalExpect(t, got, "GET", "/realms/r/portal/theme", "")
+}

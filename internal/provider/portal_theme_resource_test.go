@@ -264,6 +264,7 @@ var testAccPortalRequiredBlocks = []struct {
 	{"totp_setup", []string{"totp_qr_code", "totp_input", "submit_button"}},
 	{"device_verify", []string{"user_code_input", "device_approve_button", "device_deny_button"}},
 	{"consent", []string{"consent_scopes", "consent_allow_button", "consent_deny_button"}},
+	{"account_chooser", []string{"account_list"}},
 }
 
 func testAccPortalActiveThemeConfig(realm, target string) string {

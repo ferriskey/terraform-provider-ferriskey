@@ -159,3 +159,35 @@ func (c *Client) GetActivePortalThemeID(ctx context.Context, realm string) (stri
 	}
 	return *active.ThemeID, nil
 }
+
+type portalThemeConfigEnvelope struct {
+	Data json.RawMessage `json:"data"`
+}
+
+func portalThemeTokensPath(realm string) string {
+	return fmt.Sprintf("/realms/%s/portal/theme", url.PathEscape(realm))
+}
+
+// GetPortalThemeTokens returns the design tokens of the realm's active theme,
+// or the server defaults when the realm has no active theme.
+func (c *Client) GetPortalThemeTokens(ctx context.Context, realm string) (json.RawMessage, error) {
+	var env portalThemeConfigEnvelope
+	if err := c.do(ctx, "GET", portalThemeTokensPath(realm), nil, &env); err != nil {
+		return nil, err
+	}
+	return env.Data, nil
+}
+
+// PutPortalThemeTokens replaces the design tokens of the realm's active theme
+// and leaves its pages alone. With no active theme, the server creates one
+// named "Default" with empty pages and activates it.
+func (c *Client) PutPortalThemeTokens(ctx context.Context, realm string, config json.RawMessage) (*PortalTheme, error) {
+	var env portalThemeEnvelope
+	body := struct {
+		Config json.RawMessage `json:"config"`
+	}{Config: config}
+	if err := c.do(ctx, "PUT", portalThemeTokensPath(realm), body, &env); err != nil {
+		return nil, err
+	}
+	return &env.Data, nil
+}

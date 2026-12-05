@@ -289,6 +289,7 @@ func (p *FerrisKeyProvider) Resources(_ context.Context) []func() resource.Resou
 		NewPortalActiveThemeResource,
 		NewPortalLayoutResource,
 		NewPortalDefaultLayoutResource,
+		NewPortalThemeTokensResource,
 	}
 }
 

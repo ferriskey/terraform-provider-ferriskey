@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -13,6 +14,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"github.com/ferriskey/terraform-provider-ferriskey/internal/client"
@@ -44,6 +47,10 @@ type userResourceModel struct {
 	Lastname        types.String `tfsdk:"lastname"`
 	Enabled         types.Bool   `tfsdk:"enabled"`
 	RequiredActions types.Set    `tfsdk:"required_actions"`
+
+	PasswordWO        types.String `tfsdk:"password_wo"`
+	PasswordTrigger   types.String `tfsdk:"password_trigger"`
+	PasswordTemporary types.Bool   `tfsdk:"password_temporary"`
 }
 
 func (r *userResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -52,7 +59,11 @@ func (r *userResource) Metadata(_ context.Context, req resource.MetadataRequest,
 
 func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a user within a FerrisKey realm.",
+		MarkdownDescription: "Manages a user within a FerrisKey realm.\n\n" +
+			"The user's password can be set with the write-only `password_wo` attribute (Terraform 1.11 or later): " +
+			"its value is sent to FerrisKey but never stored in the plan or the state. Because Terraform cannot compare " +
+			"a value it does not keep, the password is only sent on creation and when `password_trigger` or " +
+			"`password_temporary` changes: change `password_trigger` whenever you change `password_wo`.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "Composite identifier `{realm}/{uuid}`.",
@@ -114,6 +125,33 @@ func (r *userResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				ElementType:   types.StringType,
 				PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
 			},
+			"password_wo": schema.StringAttribute{
+				MarkdownDescription: "Password of the user. Write-only: it is never stored in the plan or the state, " +
+					"and it is only sent to FerrisKey on creation and when `password_trigger` or `password_temporary` " +
+					"changes. Requires `password_trigger`. Removing it leaves the current password in place.",
+				Optional:  true,
+				Sensitive: true,
+				WriteOnly: true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+					stringvalidator.AlsoRequires(path.MatchRoot("password_trigger")),
+				},
+			},
+			"password_trigger": schema.StringAttribute{
+				MarkdownDescription: "Arbitrary value, such as a version number or a date; changing it sends `password_wo` " +
+					"to FerrisKey again. Requires `password_wo`.",
+				Optional: true,
+				Validators: []validator.String{
+					stringvalidator.AlsoRequires(path.MatchRoot("password_wo")),
+				},
+			},
+			"password_temporary": schema.BoolAttribute{
+				MarkdownDescription: "Whether the user must change the password at next login. Defaults to `false`. " +
+					"Changing it sends `password_wo` to FerrisKey again.",
+				Optional: true,
+				Computed: true,
+				Default:  booldefault.StaticBool(false),
+			},
 		},
 	}
 }
@@ -172,7 +210,14 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 
 	resp.Diagnostics.Append(r.flatten(realm, created, &plan)...)
+	// Save the user before setting its password: if that fails, Terraform marks
+	// the resource as tainted and replaces it, rather than losing track of it.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	resp.Diagnostics.Append(r.setPassword(ctx, req.Config, realm, created.ID, plan.PasswordTemporary)...)
 }
 
 func (r *userResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
@@ -225,6 +270,13 @@ func (r *userResource) Update(ctx context.Context, req resource.UpdateRequest, r
 		return
 	}
 
+	if !plan.PasswordTrigger.Equal(state.PasswordTrigger) || !plan.PasswordTemporary.Equal(state.PasswordTemporary) {
+		resp.Diagnostics.Append(r.setPassword(ctx, req.Config, realm, updated.ID, plan.PasswordTemporary)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+	}
+
 	resp.Diagnostics.Append(r.flatten(realm, updated, &plan)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
@@ -255,6 +307,26 @@ func (r *userResource) ImportState(ctx context.Context, req resource.ImportState
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parsed.String())...)
 }
 
+// setPassword sends the write-only password_wo, which is only available in the
+// configuration, to FerrisKey. It does nothing when the attribute is not set.
+func (r *userResource) setPassword(ctx context.Context, config tfsdk.Config, realm, userID string, temporary types.Bool) diag.Diagnostics {
+	var password types.String
+	diags := config.GetAttribute(ctx, path.Root("password_wo"), &password)
+	if diags.HasError() || password.IsNull() || password.IsUnknown() {
+		return diags
+	}
+
+	err := r.client.ResetUserPassword(ctx, realm, userID, client.ResetPasswordRequest{
+		CredentialType: "password",
+		Temporary:      temporary.ValueBool(),
+		Value:          password.ValueString(),
+	})
+	if err != nil {
+		diags.AddError("Error setting user password", err.Error())
+	}
+	return diags
+}
+
 func (r *userResource) flatten(realm string, u *client.User, m *userResourceModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	m.Realm = types.StringValue(realm)
@@ -266,6 +338,11 @@ func (r *userResource) flatten(realm string, u *client.User, m *userResourceMode
 	m.Firstname = stringFromPtr(u.Firstname)
 	m.Lastname = stringFromPtr(u.Lastname)
 	m.Enabled = types.BoolValue(u.Enabled)
+	// Not returned by the API: keep the configured value, and default it for
+	// imported users and for states written before the attribute existed.
+	if m.PasswordTemporary.IsNull() || m.PasswordTemporary.IsUnknown() {
+		m.PasswordTemporary = types.BoolValue(false)
+	}
 
 	set, d := stringSetValue(u.RequiredActions)
 	diags.Append(d...)

@@ -224,3 +224,17 @@ func TestUserAttributes(t *testing.T) {
 	}
 	rxExpect(t, calls[0], "DELETE", "/realms/r/users/u/attributes/a%2Fb%20c", "")
 }
+
+func TestResetUserPassword(t *testing.T) {
+	var calls []rxCall
+	body := `{"message":"ok","realm_name":"r","user_id":"u"}`
+	c, srv := newTestClient(t, rxServer(t, 200, body, &calls))
+	defer srv.Close()
+
+	err := c.ResetUserPassword(context.Background(), "r", "u", ResetPasswordRequest{CredentialType: "password", Value: "s3cret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rxExpect(t, calls[0], "PUT", "/realms/r/users/u/reset-password",
+		`{"credential_type":"password","temporary":false,"value":"s3cret"}`)
+}

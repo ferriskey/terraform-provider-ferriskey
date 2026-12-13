@@ -45,3 +45,12 @@ func (c *Client) DeleteUser(ctx context.Context, realm, id string) error {
 	}
 	return nil
 }
+
+// ResetUserPassword sets a user's password credential, replacing any existing
+// one. The response carries no useful data, so it is discarded.
+func (c *Client) ResetUserPassword(ctx context.Context, realm, id string, req ResetPasswordRequest) error {
+	if err := c.do(ctx, "PUT", userBase(realm)+"/"+url.PathEscape(id)+"/reset-password", req, nil); err != nil {
+		return fmt.Errorf("resetting password of user %q: %w", id, err)
+	}
+	return nil
+}

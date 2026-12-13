@@ -4,11 +4,14 @@ page_title: "ferriskey_user Resource - ferriskey"
 subcategory: ""
 description: |-
   Manages a user within a FerrisKey realm.
+  The user's password can be set with the write-only password_wo attribute (Terraform 1.11 or later): its value is sent to FerrisKey but never stored in the plan or the state. Because Terraform cannot compare a value it does not keep, the password is only sent on creation and when password_trigger or password_temporary changes: change password_trigger whenever you change password_wo.
 ---
 
 # ferriskey_user (Resource)
 
 Manages a user within a FerrisKey realm.
+
+The user's password can be set with the write-only `password_wo` attribute (Terraform 1.11 or later): its value is sent to FerrisKey but never stored in the plan or the state. Because Terraform cannot compare a value it does not keep, the password is only sent on creation and when `password_trigger` or `password_temporary` changes: change `password_trigger` whenever you change `password_wo`.
 
 ## Example Usage
 
@@ -23,6 +26,11 @@ resource "ferriskey_user" "alice" {
   enabled        = true
 
   required_actions = ["verify_email"]
+
+  # Write-only (Terraform >= 1.11): never stored in the plan or the state.
+  # Change password_trigger to send a new password.
+  password_wo      = var.alice_password
+  password_trigger = "1"
 }
 ```
 
@@ -36,11 +44,16 @@ resource "ferriskey_user" "alice" {
 
 ### Optional
 
+> **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
+
 - `email` (String) Email address. Once set it cannot be cleared by removing it from the configuration (the API treats an omitted field as unchanged); set a new value to change it.
 - `email_verified` (Boolean) Whether the email address is verified. Defaults to `false`.
 - `enabled` (Boolean) Whether the user is enabled. Defaults to `true`.
 - `firstname` (String) First name.
 - `lastname` (String) Last name.
+- `password_temporary` (Boolean) Whether the user must change the password at next login. Defaults to `false`. Changing it sends `password_wo` to FerrisKey again.
+- `password_trigger` (String) Arbitrary value, such as a version number or a date; changing it sends `password_wo` to FerrisKey again. Requires `password_wo`.
+- `password_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) Password of the user. Write-only: it is never stored in the plan or the state, and it is only sent to FerrisKey on creation and when `password_trigger` or `password_temporary` changes. Requires `password_trigger`. Removing it leaves the current password in place.
 - `required_actions` (Set of String) Set of required actions the user must complete at next login (`configure_otp`, `verify_email`, `update_password`, `configure_passkey`).
 
 ### Read-Only

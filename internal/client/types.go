@@ -299,6 +299,14 @@ type UpdateUserRequest struct {
 	RequiredActions []string `json:"required_actions,omitempty"`
 }
 
+// ResetPasswordRequest is the body of PUT
+// /realms/{realm}/users/{id}/reset-password (ResetPasswordValidator).
+type ResetPasswordRequest struct {
+	CredentialType string `json:"credential_type"`
+	Temporary      bool   `json:"temporary"`
+	Value          string `json:"value"`
+}
+
 type userEnvelope struct {
 	Data User `json:"data"`
 }
